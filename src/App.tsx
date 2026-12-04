@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Chat from "./components/Chat";
 import Sidebar from "./components/Sidebar";
 import { v4 as uuidv4 } from "uuid";
-import { GoogleGenAI } from "@google/genai";
 import GradientText from "./blocks/GradientText/GradientText";
 import { CiMenuBurger } from "react-icons/ci";
 import { IoMdClose } from "react-icons/io";
@@ -48,25 +47,28 @@ export default function App() {
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [chatToDeleteId, setChatToDeleteId] = useState<string | null>(null);
 
-  const GEMINI_API_KEY = import.meta.env.VITE_GEMINI_API_KEY as string;
-
-  const ai = new GoogleGenAI({
-    apiKey: GEMINI_API_KEY,
-  });
-
-  async function getChatResponse(userInput: string): Promise<Message> {
+  async function getChatResponse(
+    history: Message[],
+    userInput: string,
+  ): Promise<Message> {
     setIsLoading(true);
     try {
-      const chat = ai.chats.create({
-        model: "gemini-2.5-flash",
-        history: activeConversation?.messages,
+      const response = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          history,
+          message: userInput,
+        }),
       });
-      const response = await chat.sendMessage({ message: userInput });
-      console.log("Chat response:", response);
+
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Request failed");
+
       setIsLoading(false);
       return {
         role: "model",
-        parts: [{ text: response.text || "No response" }],
+        parts: [{ text: data.text || "No response" }],
       };
     } catch (error: unknown) {
       setIsLoading(false);
@@ -133,7 +135,6 @@ export default function App() {
     : "";
 
   const handleSubmit = async (userInput: string) => {
-    // If there are no conversations, create a new one and set it as active
     if (!activeConversation) {
       const newConvId = uuidv4();
       const newConv: Conversation = {
@@ -143,7 +144,7 @@ export default function App() {
       };
       setConversations([...conversations, newConv]);
       setCurrentChatID(newConvId);
-      const assistantResponse = await getChatResponse(userInput);
+      const assistantResponse = await getChatResponse([], userInput);
       setConversations((prev: Conversation[]) =>
         prev.map((conv) =>
           conv.id === newConvId
@@ -156,6 +157,8 @@ export default function App() {
       );
       return;
     }
+
+    const previousMessages = activeConversation.messages;
 
     setConversations((prev: Conversation[]) =>
       prev.map((conv) =>
@@ -170,7 +173,10 @@ export default function App() {
           : conv,
       ),
     );
-    const assistantResponse = await getChatResponse(userInput);
+    const assistantResponse = await getChatResponse(
+      previousMessages,
+      userInput,
+    );
     setConversations((prev: Conversation[]) =>
       prev.map((conv) =>
         conv.id === currentChatID
@@ -184,41 +190,39 @@ export default function App() {
   };
 
   const fetchTitle = useCallback(async () => {
-    if ((activeConversation?.messages?.length ?? 0) > 1) {
+    if (
+      (activeConversation?.messages?.length ?? 0) > 1 &&
+      activeConversation?.title === "New chat"
+    ) {
       try {
-        const chat = ai.chats.create({
-          model: "gemini-2.0-flash",
-          history: activeConversation?.messages,
-        });
-        // Only fetch title if it hasn't been set by the user or AI yet
-        if (activeConversation?.title === "New chat") {
-          const response = await chat.sendMessage({
+        const response = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            history: activeConversation.messages,
             message:
               "Create a summary for this conversation using 5 words in one sentence",
-          });
-          if (response.text) {
-            setConversations((prev) =>
-              prev.map((conv) =>
-                conv.id === currentChatID
-                  ? {
-                      ...conv,
-                      title: response.text ?? "Untitled Conversation",
-                    }
-                  : conv,
-              ),
-            );
-          }
+          }),
+        });
+
+        const data = await response.json();
+        if (response.ok && data.text) {
+          setConversations((prev) =>
+            prev.map((conv) =>
+              conv.id === currentChatID
+                ? {
+                    ...conv,
+                    title: data.text ?? "Untitled Conversation",
+                  }
+                : conv,
+            ),
+          );
         }
       } catch (error) {
         console.error("Error getting chat response:", error);
       }
     }
-  }, [
-    activeConversation?.messages,
-    activeConversation?.title,
-    ai.chats,
-    currentChatID,
-  ]);
+  }, [activeConversation?.messages, activeConversation?.title, currentChatID]);
 
   useEffect(() => {
     fetchTitle();
