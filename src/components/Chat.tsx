@@ -39,7 +39,6 @@ function Chat({ conversation, onSendMessage, isLoading }: ChatProps) {
             top: latestUserMsg.offsetTop - 50,
             behavior: "smooth",
           });
-          console.log(latestUserMsg.offsetTop);
         }
       }
     }
@@ -68,7 +67,7 @@ function Chat({ conversation, onSendMessage, isLoading }: ChatProps) {
                   className="bg-blue-100 p-2 rounded"
                 />
               </div>
-            )
+            ),
           )}
           {isLoading && <LoadingAnimation />}
         </div>

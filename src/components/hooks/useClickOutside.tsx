@@ -9,16 +9,11 @@ import { useEffect } from "react";
  */
 function useClickOutside<T extends HTMLElement>(
   ref: React.RefObject<T>,
-  handler: (event: MouseEvent | TouchEvent) => void
+  handler: (event: MouseEvent | TouchEvent) => void,
 ) {
   useEffect(() => {
     const listener = (event: MouseEvent | TouchEvent) => {
       const el = ref?.current;
-      console.log("Click outside listener triggered", {
-        target: event.target,
-        current: el,
-        contains: el?.contains(event.target as Node),
-      });
       if (!el || el.contains(event.target as Node)) return;
       handler(event);
     };
