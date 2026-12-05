@@ -9,14 +9,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     const origin = req.headers.origin || '';
-    const allowedOrigins = [
-        'https://vercel.app',
-        'http://localhost:3000',
-        'http://localhost:5173',
-    ];
-    if (origin && !allowedOrigins.includes(origin)) {
+    const isAllowed =
+        origin === 'https://vercel.app' ||
+        origin === 'http://localhost:3000' ||
+        origin === 'http://localhost:5173' ||
+        (origin.startsWith('https://flux-ai-chat-') && origin.endsWith('.vercel.app'));
+
+    if (origin && !isAllowed) {
         return res.status(403).json({ error: 'Forbidden origin' });
     }
+
 
     try {
         const { history = [], message } = req.body;
