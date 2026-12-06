@@ -9,9 +9,15 @@ import useClickOutside from "./components/hooks/useClickOutside";
 import WelcomeScreen from "./components/WelcomeScreen";
 import DeleteConfirmationModal from "./components/DeleteConfirmationModal";
 
+interface Source {
+  title: string;
+  url: string;
+}
+
 interface Message {
   role: "user" | "model";
   parts: { text: string }[];
+  sources?: Source[];
 }
 
 interface Conversation {
@@ -53,12 +59,19 @@ export default function App() {
   ): Promise<Message> {
     setIsLoading(true);
     try {
+      // Strip 'sources' from past messages so @google/genai only gets { role, parts }
+      const cleanHistory = history.map(({ role, parts }) => ({
+        role,
+        parts,
+      }));
+
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          history,
+          history: cleanHistory,
           message: userInput,
+          useSearch: true,
         }),
       });
 
@@ -69,6 +82,7 @@ export default function App() {
       return {
         role: "model",
         parts: [{ text: data.text || "No response" }],
+        sources: data.sources || [],
       };
     } catch (error: unknown) {
       setIsLoading(false);
@@ -189,37 +203,49 @@ export default function App() {
     );
   };
 
+  const titledChatsRef = useRef<Set<string>>(new Set());
+
   const fetchTitle = useCallback(async () => {
+    const chatId = currentChatID;
     if (
+      chatId &&
+      !titledChatsRef.current.has(chatId) &&
       (activeConversation?.messages?.length ?? 0) > 1 &&
       activeConversation?.title === "New chat"
     ) {
+      titledChatsRef.current.add(chatId);
       try {
+        const cleanHistory = activeConversation.messages.map(
+          ({ role, parts }) => ({ role, parts }),
+        );
+
         const response = await fetch("/api/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            history: activeConversation.messages,
+            history: cleanHistory,
             message:
-              "Create a summary for this conversation using 5 words in one sentence",
+              "Generate a short chat title using a maximum of 5 words. Return only the title text with no quotes or trailing punctuation.",
+            useSearch: false,
           }),
         });
 
         const data = await response.json();
         if (response.ok && data.text) {
+          const cleanTitle = data.text.replace(/^["']|["'.]+$/g, "").trim();
           setConversations((prev) =>
             prev.map((conv) =>
-              conv.id === currentChatID
+              conv.id === chatId
                 ? {
                     ...conv,
-                    title: data.text ?? "Untitled Conversation",
+                    title: cleanTitle || "Untitled Conversation",
                   }
                 : conv,
             ),
           );
         }
       } catch (error) {
-        console.error("Error getting chat response:", error);
+        console.error("Error getting chat title:", error);
       }
     }
   }, [activeConversation?.messages, activeConversation?.title, currentChatID]);

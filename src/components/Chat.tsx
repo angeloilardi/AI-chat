@@ -2,9 +2,15 @@ import { useState, useRef, useEffect } from "react";
 import MarkdownView from "react-showdown";
 import { LoadingAnimation } from "./animations/LoadingAnimations";
 
+interface Source {
+  title: string;
+  url: string;
+}
+
 interface Message {
   role: "user" | "model";
   parts: { text: string }[];
+  sources?: Source[];
 }
 
 interface Conversation {
@@ -62,10 +68,29 @@ function Chat({ conversation, onSendMessage, isLoading }: ChatProps) {
             ) : (
               <div key={index} className="mb-2 text-left">
                 <small className="block text-gray-100 mb-1">Assistant</small>
-                <MarkdownView
-                  markdown={msg.parts[0].text}
-                  className="bg-blue-100 p-2 rounded"
-                />
+                <div className="bg-blue-100 p-2 rounded">
+                  <MarkdownView markdown={msg.parts[0].text} />
+
+                  {msg.sources && msg.sources.length > 0 && (
+                    <div className="mt-2 pt-2 border-t border-blue-200 flex flex-wrap items-center gap-1.5">
+                      <span className="text-xs font-semibold text-gray-600 mr-1">
+                        Sources:
+                      </span>
+                      {msg.sources.map((source, idx) => (
+                        <a
+                          key={idx}
+                          href={source.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-xs bg-white/80 hover:bg-white text-blue-700 px-2 py-0.5 rounded-full border border-blue-200 transition-colors truncate max-w-[200px]"
+                          title={source.title}
+                        >
+                          {source.title}
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             ),
           )}
